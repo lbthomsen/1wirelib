@@ -1,3 +1,16 @@
+# Build output
+build/
+build_*/
+Debug/
+Release/
+
+# IDE
+.metadata/
+language.settings.xml
+
+# Local notes, never commit
+CLAUDE.local.md
+
 # Prerequisites
 *.d
 
