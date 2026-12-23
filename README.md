@@ -64,5 +64,5 @@ Parasite power is not supported.
 
 | Example | 1-Wire pin |
 |---------|------------|
-| sl_mcu_rp2350 | GPIO 22 (`ONEWIRE_PIN` in main.c) |
-| sl_mcu_stm32f407 | PB0 (label `ONEWIRE` in the .ioc) |
+| sl_mcu_rp2350 | GPIO 22 (`ONEWIRE_PIN` in main.c) = backplane header B, pin B28 |
+| sl_mcu_stm32f407 | PB13 (label `ONEWIRE` in the .ioc) = backplane header B, pin B28 |

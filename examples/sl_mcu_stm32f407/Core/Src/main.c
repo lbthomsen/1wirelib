@@ -14,6 +14,14 @@
  * If no LICENSE file comes with this software, it is provided AS-IS.
  *
  ******************************************************************************
+ *
+ * 1-Wire DS18B20 temperature sensor example.
+ *
+ * Wiring on the Streamline backplane: DS18B20 data to header B pin B28
+ * (PB13, the same position as GPIO 22 on the RP2350 blades) with a 4.7k
+ * pull-up to 3.3V, VDD to 3.3V and GND to GND. Header B is the backplane
+ * pin header marked B, with pins labelled B1 - B49 on the silkscreen.
+ *
  */
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
@@ -157,7 +165,8 @@ int main(void)
 
     printf("\n\n\n\n--------\nStarting\n");
 
-    // Set up the 1-Wire bus (pin configured by CubeMX) and look for sensors
+    // Set up the 1-Wire bus and look for sensors. The pin is ONEWIRE in
+    // CubeMX: PB13 = Streamline backplane header B, pin B28.
     onewire_port_init(&onewire_port, ONEWIRE_GPIO_Port, ONEWIRE_Pin);
     onewire_init(&onewire, &onewire_port.hal);
     find_sensors();

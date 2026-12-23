@@ -14,8 +14,10 @@
  * The superloop never waits for a conversion, so the 1 ms tick, the blink
  * and the tick print keep running as in the serial example.
  *
- * Wiring: DS18B20 data to ONEWIRE_PIN with a 4.7k pull-up to 3.3V, VDD to
- * 3.3V and GND to GND.
+ * Wiring on the Streamline backplane: DS18B20 data to header B pin B28
+ * (GPIO 22, the same position as PB13 on the STM32 blades) with a 4.7k
+ * pull-up to 3.3V, VDD to 3.3V and GND to GND. Header B is the backplane
+ * pin header marked B, with pins labelled B1 - B49 on the silkscreen.
  *
  */
 
@@ -45,7 +47,7 @@
 #endif
 
 #ifndef ONEWIRE_PIN
-#define ONEWIRE_PIN 22 // GPIO used for the 1-Wire bus
+#define ONEWIRE_PIN 22 // GPIO 22 = Streamline backplane header B, pin B28
 #endif
 
 #ifndef MAX_SENSORS

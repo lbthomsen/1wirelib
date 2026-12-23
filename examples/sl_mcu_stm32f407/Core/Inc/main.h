@@ -59,7 +59,7 @@ void Error_Handler(void);
 /* Private defines -----------------------------------------------------------*/
 #define LED_Pin GPIO_PIN_13
 #define LED_GPIO_Port GPIOC
-#define ONEWIRE_Pin GPIO_PIN_0
+#define ONEWIRE_Pin GPIO_PIN_13
 #define ONEWIRE_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
