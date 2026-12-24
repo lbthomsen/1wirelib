@@ -8,6 +8,7 @@
  *
  * Reads one or more DS18B20 temperature sensors on a single 1-Wire bus:
  * - Searches the bus at boot and lists every device found
+ * - Checks each DS18B20 for signs of a clone (see check_genuine)
  * - Once a second starts a conversion on all sensors at the same time
  * - Reads and prints the temperatures when the conversion is done
  *
@@ -104,6 +105,104 @@ void print_temperature(int32_t millicelsius) {
 }
 
 /**
+ * @brief Print a scratchpad as hex bytes.
+ */
+void print_scratchpad(const char *label, const uint8_t *scratchpad) {
+    printf("    %-14s", label);
+    for (int i = 0; i < DS18B20_SCRATCHPAD_SIZE; ++i) printf(" %02x", scratchpad[i]);
+    printf("\n");
+}
+
+/**
+ * @brief Run one conversion and measure how long it takes.
+ * Polls the bus (the sensor answers 0 while busy). Blocking, boot only.
+ * Returns the time in ms, or 0 on timeout.
+ */
+uint32_t timed_conversion(ds18b20_t *sensor) {
+    if (ds18b20_start_conversion(sensor) != ONEWIRE_OK) return 0;
+
+    uint32_t start = time_us_32();
+    while (!ds18b20_conversion_done(sensor)) {
+        if (time_us_32() - start > 1500000) return 0; // 1.5 s: give up
+        sleep_us(100);
+    }
+    return (time_us_32() - start + 500) / 1000;
+}
+
+/**
+ * @brief Check if a sensor behaves like a genuine Maxim DS18B20.
+ *
+ * Based on the work of Chris Petrich, who documented how the clone
+ * families differ: https://github.com/cpetrich/counterfeit_DS18B20
+ *
+ * Tests:
+ * 1. ROM: genuine parts have 28-xx-xx-xx-xx-00-00-crc (bytes 5 and 6 zero)
+ * 2. Scratchpad byte 5 is 0xff and byte 7 is 0x10
+ * 3. After a 12 bit conversion byte 6 is 0x10 - (temperature lsb & 0x0f)
+ * 4. A 12 bit conversion takes roughly 500 - 750 ms
+ * 5. A 9 bit conversion is a lot faster than a 12 bit one
+ *
+ * Also prints whether the sensor still holds the 85 C power up value,
+ * which says nothing about the sensor if the board was not power cycled.
+ *
+ * Changes the resolution, set it again afterwards.
+ */
+void check_genuine(ds18b20_t *sensor) {
+    uint8_t scratchpad[DS18B20_SCRATCHPAD_SIZE];
+    int fails = 0;
+
+    printf("  Genuine check:\n");
+
+    // Before any conversion: power up value?
+    if (ds18b20_read_scratchpad(sensor, scratchpad) != ONEWIRE_OK) {
+        printf("    scratchpad read failed\n");
+        return;
+    }
+    print_scratchpad("before:", scratchpad);
+    bool power_up = scratchpad[0] == 0x50 && scratchpad[1] == 0x05;
+    printf("    power up value (85 C): %s\n", power_up ? "yes" : "no (not freshly powered?)");
+
+    // 1. ROM bytes 5 and 6
+    bool rom_ok = sensor->rom[5] == 0x00 && sensor->rom[6] == 0x00;
+    printf("    rom bytes 5-6 zero:    %s (%02x %02x)\n", rom_ok ? "pass" : "FAIL", sensor->rom[5], sensor->rom[6]);
+    if (!rom_ok) ++fails;
+
+    // 12 bit conversion, timed
+    ds18b20_set_resolution(sensor, 12);
+    uint32_t time_12 = timed_conversion(sensor);
+    if (ds18b20_read_scratchpad(sensor, scratchpad) != ONEWIRE_OK) {
+        printf("    scratchpad read failed\n");
+        return;
+    }
+    print_scratchpad("after 12 bit:", scratchpad);
+
+    // 2. Reserved bytes 5 and 7
+    bool reserved_ok = scratchpad[5] == 0xff && scratchpad[7] == 0x10;
+    printf("    reserved 5 = ff, 7 = 10: %s\n", reserved_ok ? "pass" : "FAIL");
+    if (!reserved_ok) ++fails;
+
+    // 3. Reserved byte 6 follows the temperature
+    uint8_t expected_6 = (uint8_t)(0x10 - (scratchpad[0] & 0x0f));
+    bool byte_6_ok = scratchpad[6] == expected_6;
+    printf("    byte 6 = %02x:           %s (%02x)\n", expected_6, byte_6_ok ? "pass" : "FAIL", scratchpad[6]);
+    if (!byte_6_ok) ++fails;
+
+    // 4. 12 bit conversion time
+    bool time_12_ok = time_12 >= 450 && time_12 <= 800;
+    printf("    12 bit time:           %s (%lu ms)\n", time_12_ok ? "pass" : "FAIL", time_12);
+    if (!time_12_ok) ++fails;
+
+    // 5. 9 bit conversion time, should be about 1/8 of the 12 bit one
+    ds18b20_set_resolution(sensor, 9);
+    uint32_t time_9 = timed_conversion(sensor);
+    bool time_9_ok = time_9 > 0 && time_9 * 4 < time_12;
+    printf("    9 bit time:            %s (%lu ms)\n", time_9_ok ? "pass" : "FAIL", time_9);
+    if (!time_9_ok) ++fails;
+
+    printf("    verdict: %s (%d of 5 tests failed)\n", fails == 0 ? "looks genuine" : "probably a clone", fails);
+}
+
+/**
  * @brief Search the 1-Wire bus and set up every DS18B20 found.
  */
 void find_sensors() {
@@ -119,8 +218,10 @@ void find_sensors() {
 
         if (ds18b20_is_supported(rom) && sensor_count < MAX_SENSORS) {
             ds18b20_t *sensor = &sensors[sensor_count];
-            if (ds18b20_init(sensor, &onewire, rom) == ONEWIRE_OK && ds18b20_set_resolution(sensor, 12) == ONEWIRE_OK) {
+            if (ds18b20_init(sensor, &onewire, rom) == ONEWIRE_OK) {
                 printf(" - DS18B20 #%d\n", sensor_count);
+                if (rom[0] == DS18B20_FAMILY) check_genuine(sensor);
+                ds18b20_set_resolution(sensor, 12); // The check changes it
                 ++sensor_count;
             } else {
                 printf(" - DS18B20 not responding\n");
